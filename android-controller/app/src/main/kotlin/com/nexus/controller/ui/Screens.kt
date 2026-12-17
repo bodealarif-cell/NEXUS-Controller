@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +62,10 @@ fun NexusApp(vm: NexusViewModel) {
     var screen by remember { mutableStateOf(Screen.MENU) }
     val activity = LocalContext.current.findActivity()
     val landscape = screen == Screen.GAMEPAD || screen == Screen.RACING
+    DisposableEffect(screen) {
+        vm.padActive.value = screen == Screen.GAMEPAD || screen == Screen.RACING
+        onDispose { }
+    }
     DisposableEffect(landscape) {
         activity?.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         onDispose { }
@@ -217,7 +222,7 @@ fun MenuScreen(vm: NexusViewModel, onGamepad: () -> Unit, onRacing: () -> Unit, 
 }
 
 @Composable
-private fun StatusStrip(vm: NexusViewModel, onBack: () -> Unit, extra: @Composable RowScope.() -> Unit = {}) {
+internal fun StatusStrip(vm: NexusViewModel, onBack: () -> Unit, extra: @Composable RowScope.() -> Unit = {}) {
     val st by vm.manager.status.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("‹ Menu", color = Accent, modifier = Modifier.clickable { vm.manager.releaseAll(); onBack() }.padding(horizontal = 8.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
@@ -228,54 +233,9 @@ private fun StatusStrip(vm: NexusViewModel, onBack: () -> Unit, extra: @Composab
 }
 
 @Composable
-private fun KeepScreenOn() { val v = LocalView.current; DisposableEffect(Unit) { v.keepScreenOn = true; onDispose { v.keepScreenOn = false } } }
+internal fun KeepScreenOn() { val v = LocalView.current; DisposableEffect(Unit) { v.keepScreenOn = true; onDispose { v.keepScreenOn = false } } }
 
 private fun faceLabel(bit: Int) = when (bit) { Protocol.BTN_A -> "A"; Protocol.BTN_B -> "B"; Protocol.BTN_X -> "X"; Protocol.BTN_Y -> "Y"; else -> "?" }
-
-@Composable
-fun GamepadScreen(vm: NexusViewModel, onBack: () -> Unit) {
-    val s by vm.settings.collectAsStateWithLifecycle()
-    val haptic = rememberHaptic(s.haptics)
-    val u = s.layoutScale; val a = s.opacity
-    fun raw(f: (RawInput) -> RawInput) = vm.manager.raw.update(f)
-    fun bit(b: Int, on: Boolean) = raw { it.copy(buttons = if (on) it.buttons or b else it.buttons and b.inv()) }
-    KeepScreenOn()
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 8.dp)) {
-        StatusStrip(vm, onBack)
-        CompositionLocalProvider(LocalLayoutDirection provides if (s.swapSides) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-            Box(Modifier.fillMaxSize().padding(bottom = 8.dp)) {
-                Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AnalogBar("LT", (54 * u).dp, (110 * u).dp, alpha = a, haptic = haptic) { v -> raw { it.copy(lt = v) } }
-                    PillButton("LB", Modifier.padding(top = 4.dp), alpha = a, haptic = haptic) { bit(Protocol.BTN_LB, it) }
-                }
-                Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("RB", Modifier.padding(top = 4.dp), alpha = a, haptic = haptic) { bit(Protocol.BTN_RB, it) }
-                    AnalogBar("RT", (54 * u).dp, (110 * u).dp, alpha = a, haptic = haptic) { v -> raw { it.copy(rt = v) } }
-                }
-                Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp, top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    AnalogStick((140 * u).dp, alpha = a, haptic = haptic) { x, y -> raw { it.copy(lsx = x, lsy = y) } }
-                    PillButton("L3", Modifier.padding(top = 4.dp), 48.dp, 26.dp, a, haptic) { bit(Protocol.BTN_L3, it) }
-                }
-                DPad((118 * u).dp, Modifier.align(Alignment.BottomStart).padding(start = (150 * u).dp), a, haptic) { b -> raw { it.copy(dpad = b) } }
-                Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton("SELECT", width = 76.dp, alpha = a, haptic = haptic) { bit(Protocol.BTN_SELECT, it) }
-                    PillButton("START", width = 76.dp, alpha = a, haptic = haptic) { bit(Protocol.BTN_START, it) }
-                }
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp, bottom = 20.dp).size((164 * u).dp)) {
-                    val d = (54 * u).dp
-                    GameButton(faceLabel(s.faceNorth), Modifier.align(Alignment.TopCenter), d, alpha = a, haptic = haptic) { bit(s.faceNorth, it) }
-                    GameButton(faceLabel(s.faceSouth), Modifier.align(Alignment.BottomCenter), d, alpha = a, haptic = haptic) { bit(s.faceSouth, it) }
-                    GameButton(faceLabel(s.faceWest), Modifier.align(Alignment.CenterStart), d, alpha = a, haptic = haptic) { bit(s.faceWest, it) }
-                    GameButton(faceLabel(s.faceEast), Modifier.align(Alignment.CenterEnd), d, alpha = a, haptic = haptic) { bit(s.faceEast, it) }
-                }
-                Column(Modifier.align(Alignment.BottomEnd).padding(end = (170 * u).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    AnalogStick((120 * u).dp, alpha = a, haptic = haptic) { x, y -> raw { it.copy(rsx = x, rsy = y) } }
-                    PillButton("R3", Modifier.padding(top = 4.dp), 48.dp, 26.dp, a, haptic) { bit(Protocol.BTN_R3, it) }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun TiltSensor(enabled: Boolean, onRoll: (Float) -> Unit) {
@@ -303,43 +263,66 @@ fun RacingScreen(vm: NexusViewModel, onBack: () -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val raw by vm.manager.raw.collectAsStateWithLifecycle()
     val haptic = rememberHaptic(s.haptics)
+    val pal = presetFor(s.padStyle, s.padTheme).palette
     val u = s.layoutScale; val a = s.opacity; val p = s.pedalScale
     fun upd(f: (RawInput) -> RawInput) = vm.manager.raw.update(f)
     fun bit(b: Int, on: Boolean) = upd { it.copy(buttons = if (on) it.buttons or b else it.buttons and b.inv()) }
+    val hp by rememberUpdatedState(haptic)
     KeepScreenOn()
     TiltSensor(s.steerMode == SteerMode.TILT) { r -> upd { it.copy(tiltDeg = r) } }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         StatusStrip(vm, onBack) {
-            Text(if (s.manualTransmission) "MANUAL" else "AUTO", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                modifier = Modifier.clickable { vm.updateSettings { it.copy(manualTransmission = !it.manualTransmission) } }.padding(8.dp))
-            Text(if (s.steerMode == SteerMode.TILT) "TILT" else "WHEEL", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                modifier = Modifier.clickable { vm.updateSettings { it.copy(steerMode = if (it.steerMode == SteerMode.TILT) SteerMode.WHEEL else SteerMode.TILT) } }.padding(8.dp))
+            Text(
+                if (s.manualTransmission) "MANUAL" else "AUTO", color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.clickable { vm.updateSettings { it.copy(manualTransmission = !it.manualTransmission) } }.padding(8.dp)
+            )
+            Text(
+                if (s.steerMode == SteerMode.TILT) "TILT" else "WHEEL", color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.clickable { vm.updateSettings { it.copy(steerMode = if (it.steerMode == SteerMode.TILT) SteerMode.WHEEL else SteerMode.TILT) } }.padding(8.dp)
+            )
         }
-        CompositionLocalProvider(LocalLayoutDirection provides if (s.swapSides) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-            Box(Modifier.fillMaxSize().padding(bottom = 8.dp)) {
-                if (s.steerMode == SteerMode.WHEEL) {
-                    SteeringWheel((300 * u).dp, (190 * u).dp, s.steerReturnSpeed, Modifier.align(Alignment.BottomStart).padding(start = 12.dp), a, haptic) { v -> upd { it.copy(wheel = v) } }
-                } else {
-                    val steer = StateBuilder.build(raw, s).steering
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 24.dp).width((300 * u).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Tilt steering active — hold the phone like a wheel", color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(progress = { (steer + 1f) / 2f }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape))
-                        Text("steering ${"%.2f".format(steer)}", fontSize = 12.sp)
-                    }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val w = maxWidth
+            val h = maxHeight
+            // Mirroring keeps the wheel and pedals on the side the hands expect.
+            fun sideX(fx: Float, width: Dp) = if (s.swapSides) w - w * fx - width else w * fx
+            CockpitPanel(pal, a, Modifier.fillMaxSize())
+            val wheelD = h * 0.62f * u
+            if (s.steerMode == SteerMode.WHEEL) {
+                RacingWheel(
+                    wheelD, Modifier.offset(x = sideX(0.035f, wheelD), y = h * 0.26f), pal, s.steerReturnSpeed, a, hp
+                ) { v -> upd { it.copy(wheel = v) } }
+            } else {
+                val steer = StateBuilder.build(raw, s).steering
+                Column(Modifier.offset(x = sideX(0.06f, w * 0.34f), y = h * 0.42f).width(w * 0.34f)) {
+                    Text("Tilt steering active - hold the phone like a wheel", color = pal.label, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    TiltBar((steer + 1f) / 2f, pal, Modifier.fillMaxWidth().height(12.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text("steering ${"%.2f".format(steer)}", color = pal.label, fontSize = 12.sp)
                 }
-                Row(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-                    AnalogBar("BRAKE", (84 * p).dp, (190 * p).dp, alpha = a, haptic = haptic) { v -> upd { it.copy(brake = v) } }
-                    AnalogBar("GAS", (100 * p).dp, (220 * p).dp, alpha = a, haptic = haptic) { v -> upd { it.copy(accel = v) } }
-                }
-                Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("HANDBRAKE", width = 104.dp, alpha = a, haptic = haptic) { on -> upd { it.copy(handbrake = if (on) 1f else 0f) } }
-                    PillButton("NITRO", width = 76.dp, alpha = a, haptic = haptic) { bit(Protocol.BTN_NITRO, it) }
-                }
-                if (s.manualTransmission) Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("GEAR −", width = 84.dp, height = 44.dp, alpha = a, haptic = haptic) { on -> upd { it.copy(gearDown = on) } }
-                    PillButton("GEAR +", width = 84.dp, height = 44.dp, alpha = a, haptic = haptic) { on -> upd { it.copy(gearUp = on) } }
-                }
+            }
+            val pedalW = w * 0.135f * p
+            val pedalH = h * 0.56f * p
+            PedalCap(
+                Modifier.offset(x = sideX(0.695f, pedalW), y = h * 0.36f), pedalW, pedalH, "BRAKE", pal, a, hp
+            ) { v -> upd { it.copy(brake = v) } }
+            PedalCap(
+                Modifier.offset(x = sideX(0.845f, pedalW), y = h * 0.28f), pedalW, pedalH * 1.12f, "GAS", pal, a, hp
+            ) { v -> upd { it.copy(accel = v) } }
+            PlateCap(
+                Modifier.offset(x = sideX(0.655f, w * 0.155f), y = h * 0.07f), w * 0.155f, h * 0.115f, "HANDBRAKE", pal, a, hp
+            ) { on -> upd { it.copy(handbrake = if (on) 1f else 0f) } }
+            PlateCap(
+                Modifier.offset(x = sideX(0.830f, w * 0.125f), y = h * 0.07f), w * 0.125f, h * 0.115f, "NITRO", pal, a, hp
+            ) { on -> bit(Protocol.BTN_NITRO, on) }
+            if (s.manualTransmission) {
+                PlateCap(
+                    Modifier.offset(x = sideX(0.06f, w * 0.125f), y = h * 0.07f), w * 0.125f, h * 0.115f, "GEAR -", pal, a, hp
+                ) { on -> upd { it.copy(gearDown = on) } }
+                PlateCap(
+                    Modifier.offset(x = sideX(0.205f, w * 0.125f), y = h * 0.07f), w * 0.125f, h * 0.115f, "GEAR +", pal, a, hp
+                ) { on -> upd { it.copy(gearUp = on) } }
             }
         }
     }
@@ -406,10 +389,23 @@ fun SettingsScreen(vm: NexusViewModel, onBack: () -> Unit, onCalibrate: () -> Un
             OutlinedButton(onClick = onCalibrate) { Text("Calibration & test…") }
         }
         SectionCard("LAYOUT & FEEDBACK") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(s.padStyle == PadStyle.XBOX, { u { it.copy(padStyle = PadStyle.XBOX) } }, { Text("Xbox pad") })
+                FilterChip(s.padStyle == PadStyle.PLAYSTATION, { u { it.copy(padStyle = PadStyle.PLAYSTATION) } }, { Text("PlayStation pad") })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(s.padTheme == PadTheme.EMBER, { u { it.copy(padTheme = PadTheme.EMBER) } }, { Text("Ember") })
+                FilterChip(s.padTheme == PadTheme.FROST, { u { it.copy(padTheme = PadTheme.FROST) } }, { Text("Frost") })
+                FilterChip(s.padTheme == PadTheme.NEBULA, { u { it.copy(padTheme = PadTheme.NEBULA) } }, { Text("Nebula") })
+            }
             SliderRow("Control size", s.layoutScale, 0.6f..1.5f) { v -> u { it.copy(layoutScale = v) } }
             SliderRow("Control opacity", s.opacity, 0.3f..1f) { v -> u { it.copy(opacity = v) } }
             SwitchRow("Mirror layout (left-handed)", s.swapSides) { v -> u { it.copy(swapSides = v) } }
             SwitchRow("Haptic feedback", s.haptics) { v -> u { it.copy(haptics = v) } }
+            SwitchRow("Volume keys as LT/RT", s.volumeTriggers) { v ->
+                u { it.copy(volumeTriggers = v) }
+                if (!v) vm.manager.raw.update { it.copy(lt = 0f, rt = 0f) }
+            }
         }
         SectionCard("PERFORMANCE & CONNECTION") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

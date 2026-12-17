@@ -32,6 +32,8 @@ class NexusViewModel(app: Application) : AndroidViewModel(app) {
     /** The PIN is deliberately never persisted or logged. */
     val pin = MutableStateFlow("")
     val racingMode = MutableStateFlow(false)
+    /** True while the gamepad or racing screen is visible; the volume-key triggers only act then. */
+    val padActive = MutableStateFlow(false)
 
     private val scanner = BleScanner(app)
     val devices = MutableStateFlow<List<FoundDevice>>(emptyList())
